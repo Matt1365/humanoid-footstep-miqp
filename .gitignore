@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+third_party/unitree_g1/_scene_generated.xml
+report/word/
+report/thesis/report.json
+report/thesis/__pycache__/
+*.tmp
+.DS_Store

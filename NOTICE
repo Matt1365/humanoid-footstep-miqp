@@ -1,0 +1,9 @@
+This repository contains third-party material:
+
+third_party/unitree_g1/
+    Unitree G1 humanoid model from MuJoCo Menagerie
+    (https://github.com/google-deepmind/mujoco_menagerie), BSD-3-Clause licence,
+    copyright Unitree Robotics. See third_party/unitree_g1/LICENSE.
+    Unused hand meshes and model variants were removed. Nothing else was changed.
+
+All other files are covered by the MIT licence in LICENSE.

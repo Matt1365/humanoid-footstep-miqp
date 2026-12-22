@@ -1,0 +1,396 @@
+{
+ "step_span_sweep": [
+  {
+   "step_span": 0.4,
+   "n_steps": 12,
+   "feasible": false
+  },
+  {
+   "step_span": 0.45,
+   "n_steps": 12,
+   "feasible": false
+  },
+  {
+   "step_span": 0.5,
+   "n_steps": 12,
+   "feasible": false
+  },
+  {
+   "step_span": 0.55,
+   "n_steps": 12,
+   "feasible": true,
+   "route": [
+    "initial",
+    "lateral",
+    "goal"
+   ],
+   "cost": 3.8281085274219153,
+   "n_moves": 12,
+   "uses_bridge": false,
+   "solve_time_s": 3.2923223840000446
+  },
+  {
+   "step_span": 0.6,
+   "n_steps": 12,
+   "feasible": true,
+   "route": [
+    "initial",
+    "bridge_0",
+    "bridge_1",
+    "bridge_2",
+    "bridge_3",
+    "goal"
+   ],
+   "cost": 2.7049089683270537,
+   "n_moves": 12,
+   "uses_bridge": true,
+   "solve_time_s": 2.8635218120000445
+  },
+  {
+   "step_span": 0.65,
+   "n_steps": 12,
+   "feasible": true,
+   "route": [
+    "initial",
+    "bridge_0",
+    "bridge_1",
+    "bridge_2",
+    "bridge_3",
+    "goal"
+   ],
+   "cost": 2.68872173204809,
+   "n_moves": 12,
+   "uses_bridge": true,
+   "solve_time_s": 3.7926110539999627
+  },
+  {
+   "step_span": 0.7,
+   "n_steps": 12,
+   "feasible": true,
+   "route": [
+    "initial",
+    "bridge_0",
+    "bridge_1",
+    "bridge_2",
+    "bridge_3",
+    "goal"
+   ],
+   "cost": 2.6750410378011296,
+   "n_moves": 12,
+   "uses_bridge": true,
+   "solve_time_s": 3.372424513000169
+  },
+  {
+   "step_span": 0.75,
+   "n_steps": 12,
+   "feasible": true,
+   "route": [
+    "initial",
+    "bridge_0",
+    "bridge_1",
+    "bridge_2",
+    "bridge_3",
+    "goal"
+   ],
+   "cost": 2.66320717996766,
+   "n_moves": 12,
+   "uses_bridge": true,
+   "solve_time_s": 3.225593794000133
+  },
+  {
+   "step_span": 0.8,
+   "n_steps": 12,
+   "feasible": true,
+   "route": [
+    "initial",
+    "bridge_0",
+    "bridge_1",
+    "bridge_2",
+    "bridge_3",
+    "goal"
+   ],
+   "cost": 2.656258115214549,
+   "n_moves": 12,
+   "uses_bridge": true,
+   "solve_time_s": 3.2331123490000664
+  }
+ ],
+ "scaling": [
+  {
+   "terrain": "A",
+   "n_steps": 6,
+   "n_binaries": 99,
+   "feasible": false,
+   "cost": null,
+   "solve_time_s": 0.008531975000096281
+  },
+  {
+   "terrain": "A",
+   "n_steps": 7,
+   "n_binaries": 113,
+   "feasible": false,
+   "cost": null,
+   "solve_time_s": 0.015867085000081715
+  },
+  {
+   "terrain": "A",
+   "n_steps": 8,
+   "n_binaries": 127,
+   "feasible": true,
+   "cost": 4.159251018690669,
+   "solve_time_s": 1.0665151409998543
+  },
+  {
+   "terrain": "A",
+   "n_steps": 9,
+   "n_binaries": 141,
+   "feasible": true,
+   "cost": 3.6350165953927127,
+   "solve_time_s": 1.6918058740000106
+  },
+  {
+   "terrain": "A",
+   "n_steps": 10,
+   "n_binaries": 155,
+   "feasible": true,
+   "cost": 3.2398835900079126,
+   "solve_time_s": 3.39925687799996
+  },
+  {
+   "terrain": "A",
+   "n_steps": 11,
+   "n_binaries": 169,
+   "feasible": true,
+   "cost": 2.9123408729373104,
+   "solve_time_s": 4.60082689800015
+  },
+  {
+   "terrain": "A",
+   "n_steps": 12,
+   "n_binaries": 183,
+   "feasible": true,
+   "cost": 2.656258115214549,
+   "solve_time_s": 3.4218696130001263
+  },
+  {
+   "terrain": "B",
+   "n_steps": 6,
+   "n_binaries": 85,
+   "feasible": false,
+   "cost": null,
+   "solve_time_s": 0.007566256000018257
+  },
+  {
+   "terrain": "B",
+   "n_steps": 7,
+   "n_binaries": 97,
+   "feasible": false,
+   "cost": null,
+   "solve_time_s": 0.013988881000159381
+  },
+  {
+   "terrain": "B",
+   "n_steps": 8,
+   "n_binaries": 109,
+   "feasible": true,
+   "cost": 5.672055127405134,
+   "solve_time_s": 1.13532956500012
+  },
+  {
+   "terrain": "B",
+   "n_steps": 9,
+   "n_binaries": 121,
+   "feasible": true,
+   "cost": 4.879796207569906,
+   "solve_time_s": 2.5782255300000543
+  },
+  {
+   "terrain": "B",
+   "n_steps": 10,
+   "n_binaries": 133,
+   "feasible": true,
+   "cost": 4.291392647852342,
+   "solve_time_s": 5.709001237999928
+  },
+  {
+   "terrain": "B",
+   "n_steps": 11,
+   "n_binaries": 145,
+   "feasible": true,
+   "cost": 3.8943780700430297,
+   "solve_time_s": 14.35112171500009
+  },
+  {
+   "terrain": "B",
+   "n_steps": 12,
+   "n_binaries": 157,
+   "feasible": true,
+   "cost": 3.6368461108874515,
+   "solve_time_s": 40.408279898000046
+  }
+ ],
+ "no_sum_to_one": {
+  "left": [
+   [
+    -0.0,
+    -0.0
+   ],
+   [
+    0.4011,
+    0.0
+   ],
+   [
+    0.4014,
+    0.0
+   ],
+   [
+    1.2003,
+    0.0
+   ],
+   [
+    1.2006,
+    0.0
+   ],
+   [
+    1.9997,
+    0.0
+   ],
+   [
+    1.9999,
+    0.0
+   ],
+   [
+    2.7991,
+    0.0
+   ],
+   [
+    2.8,
+    -0.0
+   ]
+  ],
+  "right": [
+   [
+    0.0,
+    -0.2
+   ],
+   [
+    0.0009,
+    -0.2
+   ],
+   [
+    0.8001,
+    -0.2
+   ],
+   [
+    0.8003,
+    -0.2
+   ],
+   [
+    1.5994,
+    -0.2
+   ],
+   [
+    1.5997,
+    -0.2
+   ],
+   [
+    2.3986,
+    -0.2
+   ],
+   [
+    2.3989,
+    -0.2
+   ],
+   [
+    2.8,
+    -0.2
+   ]
+  ],
+  "stone_left": [
+   "initial",
+   "initial",
+   "initial",
+   "initial",
+   "initial",
+   "initial",
+   "bridge_0",
+   "goal",
+   "lateral"
+  ],
+  "stone_right": [
+   "lateral",
+   "initial",
+   "initial",
+   "initial",
+   "initial",
+   "initial",
+   "bridge_0",
+   "bridge_0",
+   "goal"
+  ],
+  "first_left": true,
+  "cost": 4.15281,
+  "solve_time_s": 0.01,
+  "n_binaries": 109,
+  "route": [
+   "initial",
+   "lateral",
+   "bridge_0",
+   "goal"
+  ],
+  "max_step": 0.7992,
+  "n_moves": 8,
+  "crossings": 0,
+  "feet_off_stones": 2
+ },
+ "big_m": [
+  {
+   "factor": 1.0,
+   "M": [
+    2.8,
+    1.0,
+    2.8,
+    1.1
+   ],
+   "solved": true,
+   "cost": 5.672055127405134,
+   "solve_time_s": 1.0868722820000585
+  },
+  {
+   "factor": 3.0,
+   "M": [
+    8.4,
+    3.0,
+    8.4,
+    3.3
+   ],
+   "solved": true,
+   "cost": 5.669639597736308,
+   "solve_time_s": 1.0975247110000055
+  },
+  {
+   "factor": 10.0,
+   "M": [
+    28.0,
+    10.0,
+    28.0,
+    11.0
+   ],
+   "solved": true,
+   "cost": 5.678209510144729,
+   "solve_time_s": 1.878168813000002
+  },
+  {
+   "factor": 100.0,
+   "M": [
+    280.0,
+    100.0,
+    280.0,
+    110.0
+   ],
+   "solved": false,
+   "error": "The problem is neither optimal nor unbounded. Cannot pick a branching variable.",
+   "solve_time_s": 1.5015258990001712
+  }
+ ]
+}

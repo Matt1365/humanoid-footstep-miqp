@@ -1,0 +1,9 @@
+drake>=1.30
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7
+mujoco>=3.1
+imageio>=2.31
+imageio-ffmpeg>=0.4
+pillow>=9.0
+pytest>=7.0
