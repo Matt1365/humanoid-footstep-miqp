@@ -38,6 +38,10 @@ def scene_xml(terrain, stone_depth=0.30, water_depth=0.32, colors=None):
         geoms.append(f'<geom name="{s.name}" type="box" pos="{s.center[0]:.4f} {s.center[1]:.4f} '
                      f'{s.z - hz + s.z * 0:.4f}" size="{s.width / 2 - 0.004:.4f} {s.height / 2 - 0.004:.4f} {hz:.4f}" '
                      f'rgba="{rgba}" material="stone"/>')
+    for j, (c, size, ztop) in enumerate(getattr(terrain, "obstacles", [])):
+        hz = (stone_depth + ztop) / 2
+        geoms.append(f'<geom name="obstacle_{j}" type="box" pos="{c[0]:.4f} {c[1]:.4f} {ztop - hz:.4f}" '
+                     f'size="{size[0] / 2:.4f} {size[1] / 2:.4f} {hz:.4f}" rgba="0.62 0.30 0.22 1" material="stone"/>')
     return f"""<mujoco model="g1_stepping_stones">
   <include file="g1.xml"/>
   <statistic center="{cx:.3f} {cy:.3f} 0.6" extent="2.5"/>
@@ -78,6 +82,8 @@ class G1Kinematics:
         self.lims = np.array([m.jnt_range[m.joint(n).id] for n in LEG_JOINTS])
         self.site = {f: m.site(f"{f}_foot").id for f in ("left", "right")}
         self.site_R0 = {f: self.data.site_xmat[i].reshape(3, 3).copy() for f, i in self.site.items()}
+        # toe point: front edge of the sole on the ground, stored in the site frame
+        self.toe_local = {f: self.site_R0[f].T @ np.array([0.12, 0.0, -FOOT_Z]) for f in self.site}
         self.pelvis = m.body("pelvis").id
         self.arm = {n: m.jnt_qposadr[m.joint(n).id] for n in
                     ("left_shoulder_pitch_joint", "right_shoulder_pitch_joint",
@@ -87,7 +93,8 @@ class G1Kinematics:
     def com(self):
         return self.data.subtree_com[self.pelvis].copy()
 
-    def solve(self, com_xy, pelvis_z, foot_l, foot_r, q_init=None, iters=30, damping=1e-4, w_rot=(1.0, 1.0)):
+    def solve(self, com_xy, pelvis_z, foot_l, foot_r, q_init=None, iters=30, damping=1e-4, w_rot=(1.0, 1.0),
+              pelvis_R=None, feet_R=(None, None), toe=(False, False), w_pz=1.0):
         """Damped least squares IK. w_rot weights the orientation task of each foot (left, right);
         a foot in the air gets a small weight so that it may roll where the ankle limit requires.
         The returned residual is the weighted task error."""
@@ -104,19 +111,37 @@ class G1Kinematics:
             # pelvis height and orientation
             Jp = np.zeros((3, nv)); Jr = np.zeros((3, nv))
             mujoco.mj_jacBody(m, d, Jp, Jr, self.pelvis)
-            rows.append(Jp[2:3]); errs.append([pelvis_z - d.xpos[self.pelvis][2]])
+            rows.append(w_pz * Jp[2:3]); errs.append([w_pz * (pelvis_z - d.xpos[self.pelvis][2])])
             R = d.xmat[self.pelvis].reshape(3, 3)
-            rows.append(Jr); errs.append(_rot_err(np.eye(3), R))
+            rows.append(Jr); errs.append(_rot_err(np.eye(3) if pelvis_R is None else pelvis_R, R))
             # feet
-            for f, target, w in (("left", foot_l, w_rot[0]), ("right", foot_r, w_rot[1])):
+            for f, target, w, Rf, tw in (("left", foot_l, w_rot[0], feet_R[0], toe[0]),
+                                         ("right", foot_r, w_rot[1], feet_R[1], toe[1])):
                 i = self.site[f]
                 Jp = np.zeros((3, nv)); Jr = np.zeros((3, nv))
                 mujoco.mj_jacSite(m, d, Jp, Jr, i)
-                rows.append(Jp); errs.append(target - d.site_xpos[i])
-                rows.append(w * Jr); errs.append(w * _rot_err(self.site_R0[f], d.site_xmat[i].reshape(3, 3)))
+                if tw:
+                    # heel-off: the toe stays where the flat foot had it, the heel may rise
+                    Rs = d.site_xmat[i].reshape(3, 3)
+                    pt = d.site_xpos[i] + Rs @ self.toe_local[f]
+                    Rd = (Rf if Rf is not None else np.eye(3)) @ self.site_R0[f]
+                    tgt = target + Rd @ self.toe_local[f]
+                    Jt = np.zeros((3, nv))
+                    mujoco.mj_jac(m, d, Jt, None, pt, m.site_bodyid[i])
+                    rows.append(Jt); errs.append(tgt - pt)
+                else:
+                    rows.append(Jp); errs.append(target - d.site_xpos[i])
+                rows.append(w * Jr); errs.append(w * _rot_err(self.site_R0[f] if Rf is None else Rf @ self.site_R0[f],
+                                                                d.site_xmat[i].reshape(3, 3)))
             J = np.vstack(rows)[:, self.dofs]
             e = np.concatenate([np.atleast_1d(x) for x in errs])
-            dq = J.T @ np.linalg.solve(J @ J.T + damping * np.eye(len(e)), e)
+            # Levenberg-Marquardt style damping: grows with the error, so an unreachable target
+            # gives a small, bounded step instead of a jump away from the current posture
+            lam = damping + 0.05 * float(e @ e)
+            dq = J.T @ np.linalg.solve(J @ J.T + lam * np.eye(len(e)), e)
+            big = np.max(np.abs(dq))
+            if big > 0.15:                      # limit the step: keeps the iteration in the region of the linearisation
+                dq *= 0.15 / big
             v = np.zeros(nv); v[self.dofs] = dq
             mujoco.mj_integratePos(m, d.qpos, v, 1.0)
             q = d.qpos[self.qadr]
@@ -166,3 +191,48 @@ def joint_trajectory(kin, motion, pelvis_z=0.72, w_swing=0.05):
                            q_init=kin.data.qpos.copy(), iters=40 if k == 0 else 12, w_rot=w)
         qs.append(q); errs.append(err)
     return np.array(qs), np.array(errs), np.full(len(motion.t), pelvis_z)
+
+
+def _Rz(th):
+    c, s = np.cos(th), np.sin(th)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def joint_trajectory_3d(kin, motion, pelvis_above_com=0.06, w_swing=0.05):
+    """Joint configurations for a stage 3 motion: pelvis height and yaw follow the terrain
+    and the feet, feet turn with their planned yaw."""
+    qs, errs = [], []
+    q = kin.q_stand.copy()
+    q[:2] = 0.5 * (motion.foot_L[0, :2] + motion.foot_R[0, :2])
+    q[2] = motion.com[0, 2] + pelvis_above_com
+    q[3:7] = [np.cos(motion.pelvis_yaw[0] / 2), 0, 0, np.sin(motion.pelvis_yaw[0] / 2)]
+    # first a stand with the CoM above the foot points, then move it to the start of the motion
+    # in small steps: the legs are almost straight, so a large first step leaves the region
+    # where the linearisation holds
+    mid = 0.5 * (motion.foot_L[0, :2] + motion.foot_R[0, :2])
+    for a in np.linspace(0, 1, 11):
+        kin.data.qpos[:] = q
+        q, _ = kin.solve(mid + a * (motion.com[0, :2] - mid), motion.com[0, 2] + pelvis_above_com,
+                         motion.foot_L[0], motion.foot_R[0], q_init=kin.data.qpos.copy(), iters=60,
+                         pelvis_R=_Rz(motion.pelvis_yaw[0]), feet_R=(_Rz(motion.yaw_L[0]), _Rz(motion.yaw_R[0])))
+    for k in range(len(motion.t)):
+        # arm swing from the forward offset between the feet, in the pelvis frame
+        ps = motion.pelvis_yaw[k]
+        fwd = np.array([np.cos(ps), np.sin(ps)])
+        swing = np.clip(fwd @ (motion.foot_L[k, :2] - motion.foot_R[k, :2]) / 0.3, -1, 1)
+        ground_L = motion.foot_L[k, 2] - FOOT_Z
+        ground_R = motion.foot_R[k, 2] - FOOT_Z
+        inair = (motion.support[k] == "R", motion.support[k] == "L")
+        # a foot in the air, or a trailing foot in the double support before its swing (heel-off),
+        # gets a small weight on its orientation; its position is still tracked
+        ho = [motion.heel_off is not None and bool(motion.heel_off[k, j]) for j in range(2)]
+        free = [inair[j] or ho[j] for j in range(2)]
+        w = (w_swing if free[0] else 1.0, w_swing if free[1] else 1.0)
+        kin.data.qpos[:] = q
+        kin.set_arms(swing)
+        q, err = kin.solve(motion.com[k, :2], motion.com[k, 2] + pelvis_above_com, motion.foot_L[k], motion.foot_R[k],
+                           q_init=kin.data.qpos.copy(), iters=40 if k == 0 else 15, w_rot=w,
+                           pelvis_R=_Rz(ps), feet_R=(_Rz(motion.yaw_L[k]), _Rz(motion.yaw_R[k])), toe=tuple(ho),
+                           w_pz=0.1 if any(ho) else 1.0)
+        qs.append(q); errs.append(err)
+    return np.array(qs), np.array(errs)

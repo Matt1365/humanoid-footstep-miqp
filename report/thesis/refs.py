@@ -41,6 +41,8 @@ REFS = {
             "https://doi.org/10.1007/s12532-020-00179-2",
     "clarabel": "Goulart, P. J., & Chen, Y. (2024). Clarabel: an interior-point solver for conic programs with "
                 "quadratic objectives. arXiv:2405.12762. https://doi.org/10.48550/arXiv.2405.12762",
+    "scip": "Bolusani, S., Besançon, M., Bestuzheva, K., et al. (2024). The SCIP Optimization Suite 9.0. "
+            "arXiv:2402.17702 (SCIP 10.0 used here through PySCIPOpt). https://doi.org/10.48550/arXiv.2402.17702",
     "mujoco": "Todorov, E., Erez, T., & Tassa, Y. (2012). MuJoCo: a physics engine for model-based control. 2012 "
               "IEEE/RSJ International Conference on Intelligent Robots and Systems, 5026–5033. "
               "https://doi.org/10.1109/IROS.2012.6386109",
