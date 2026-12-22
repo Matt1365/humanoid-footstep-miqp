@@ -36,7 +36,7 @@ def f2(x):
     return f"{x:.2f}"
 
 
-def build(doc, P, E, W):
+def build(doc, P, E, W, P2):
     cA, cB = P["course_A"], P["course_B"]
     rA, rB = P["robot_A"], P["robot_B"]
     sA, sB = P["robot_square_A"], P["robot_square_B"]
@@ -82,6 +82,7 @@ def build(doc, P, E, W):
         "horizon, the role of the one-stone-per-foot constraint and the sensitivity to the big-M constant.",
         "Show where the simple kinematic model of the planner is not valid for a biped, and replace it by a model "
         "that a humanoid can execute.",
+        "Constrain the whole sole of the foot, not only a foot point, to the stones, on a course sized for the G1.",
         "Turn each plan into a walking motion: a zero-moment-point (ZMP) reference, a centre-of-mass trajectory from "
         "the linear inverted pendulum, swing-foot paths and the joint angles of the G1 from inverse kinematics.",
         "Check the motion quantitatively: foot placement error, foot orientation against the ankle limits, the "
@@ -100,16 +101,26 @@ def build(doc, P, E, W):
         "A systematic study of the planner: feasibility as a function of the step length limit, solve time against "
         "the number of binary variables, the effect of removing the sum-to-one constraint, and the numerical "
         "failure of branch and bound when the big-M constant is chosen far too large.",
+        "A sole constraint written with the support function of the foot polygon, which keeps the whole sole of "
+        "the G1 on the stones. With a point foot, up to three quarters of the planned soles hang partly over a stone "
+        "edge; with the constraint none does.",
         "Two errors of an earlier implementation of the formulation were found and corrected: the surface and "
         "sum-to-one constraints were not applied to the final step, and the step cost of the right foot used the "
         "position of the left foot.",
     ])
-    doc.h2("1.4 Structure of the report")
+    doc.h2("1.4 Stages of the project")
+    doc.p("The project is built in stages, and each stage is a separate version of the repository, so that the "
+          "improvement of the plans and of the walking can be followed step by step. Stage 1 is the planner and its "
+          "study with a point foot, together with the walking pipeline. Stage 2, added in this version of the "
+          "report, constrains the whole sole of the G1 to the stones. Stones at different heights and a dynamic "
+          "simulation with a feedback controller follow as stages 3 and 4.")
+    doc.h2("1.5 Structure of the report")
     doc.p("Chapter 2 reviews the literature on footstep planning and walking pattern generation. Chapter 3 gives the "
           "theory: the mixed-integer formulation, branch and bound, the linear inverted pendulum and the inverse "
           "kinematics. Chapter 4 describes the implementation, the terrains and the tools. Chapter 5 presents the "
-          "results of the planner study and of the walking motion of the G1. Chapter 6 discusses the limits of the "
-          "work, and Chapter 7 concludes and lists the next steps.")
+          "planner study of stage 1, Chapter 6 the sole constraint of stage 2, and Chapter 7 the walking motion of "
+          "the G1. Chapter 8 discusses the results and their limits, and Chapter 9 concludes and lists the next "
+          "stages.")
 
     # ------------------------------------------------------------------ 2
     doc.chapter("2 Literature review")
@@ -282,12 +293,12 @@ def build(doc, P, E, W):
     doc.h2("4.1 Software")
     doc.table([["Component", "Tool", "Use"],
                ["Optimisation", "Drake 1.59 {R:drake}", "MathematicalProgram, MixedIntegerBranchAndBound"],
-               ["QP relaxations", "OSQP {R:osqp}", "solver of the branch-and-bound nodes"],
+               ["QP relaxations", "OSQP {R:osqp}, Clarabel {R:clarabel}", "solvers of the branch-and-bound nodes"],
                ["Kinematics, rendering", "MuJoCo 3 {R:mujoco}", "Jacobians, subtree CoM, offscreen rendering"],
                ["Robot model", "Unitree G1 {R:menagerie}", "35 degrees of freedom, 33.3 kg"],
                ["Numerics", "NumPy, SciPy", "pendulum tracking, analysis"],
                ["Figures, video", "Matplotlib, imageio, FFmpeg", "plots, MP4 and GIF"],
-               ["Tests", "pytest", "9 tests, also run in continuous integration"]],
+               ["Tests", "pytest", "11 tests, also run in continuous integration"]],
               "Software used in the project.", "tools", widths=[2300, 2900, 3870])
     doc.p("The code is a small Python package, fsplan, with four modules: terrain (stones and terrains), planner "
           "(the MIQP), walking (timing, ZMP reference, pendulum, swing feet) and humanoid (the MuJoCo scene of the "
@@ -330,14 +341,15 @@ def build(doc, P, E, W):
           "change the optimal plans. They are corrected in the planner of this project, and unit tests check that "
           "every foot position lies on the stone its binary variable selects and that only one foot moves per step.")
     doc.h2("4.5 Verification")
-    doc.p("Nine tests check the package: the halfspace form of the stones, the validity of the big-M constant on "
+    doc.p("Eleven tests check the package: the halfspace form of the stones, the validity of the big-M constant on "
           "random points, the route and cost on terrain A, the detour on terrain B, the stone membership and reach "
           "of every foot position, the alternation of the feet, the stance-width band, the ZMP tracking of a known "
-          "reference, and the final state of the walking motion. The tolerance of the geometric checks is 1 mm, "
+          "reference, the final state of the walking motion, the share of the sole on a stone, and that every sole of a "
+          "plan with the sole constraint lies fully on a stone. The tolerance of the geometric checks is 1 mm, "
           "which is larger than the tolerance of the relaxations solved by OSQP.")
 
     # ------------------------------------------------------------------ 5
-    doc.chapter("5 Results")
+    doc.chapter("5 Stage 1: planner study")
     doc.h2("5.1 Plans on the reference course")
     doc.fig("figures/plans_course.png",
             "Optimal footstep plans on the reference course. Numbers give the step after which the foot stands there. "
@@ -421,85 +433,227 @@ def build(doc, P, E, W):
           f"{sB['solve_time_s']:.1f} to {rB['solve_time_s']:.1f} s, because the band removes many infeasible "
           "assignments from the search. With an upper bound of s/2 = 0.24 m instead of 0.36 m, terrain B had no "
           "solution up to N = 14: the robot must spread its feet to pass the gap.")
-    doc.h2("5.7 Walking motion")
+    # ------------------------------------------------------------------ 6 (stage 2)
+    s1A, s1B = P2["stage1_A"], P2["stage1_B"]
+    ptA, ptB = P2["point_A"], P2["point_B"]
+    soA, soB = P2["sole_A"], P2["sole_B"]
+    osq = P2["sole_A_osqp"]
+    doc.chapter("6 Stage 2: the whole sole on the stone")
+    doc.h2("6.1 The problem of the point foot")
+    doc.p("In the first stage the planner, like the original formulation {R:deits14}, treated the foot as a point: "
+          "a foothold was valid as soon as the reference point of the foot lay on a stone. The cost {E:cost} rewards "
+          "short steps, so the optimiser pushes this point as close to the stone edge as it can. A real foot is not a "
+          "point. The sole of the G1 is about 0.18 m long and 0.06 m wide, and the reference point used here, the "
+          "foot frame of the model at the ankle, lies 0.05 m from its heel and 0.12 m from its toe. In the rendered "
+          "walks of stage 1 a large part of the sole therefore hung over the edge of the stones, which a robot "
+          "cannot stand on.")
+    doc.p("To measure this, every planned foothold is scored by the share of the sole area that lies on a stone. "
+          f"For the stage 1 plans at robot scale, {s1A['n_partial']} of {len(s1A['support'])} footholds on terrain A "
+          f"and {s1B['n_partial']} of {len(s1B['support'])} on terrain B are only partly supported, and the worst "
+          f"has only {100 * s1A['support_min']:.0f} % of its sole on the stone ({{F:support}}). The geometric checks "
+          "of stage 1 did not see this, because they tested the foot point, not the sole. A second, independent "
+          "cause is the terrain itself: scaled by 0.6, the bridge stones are 0.12 m long in the walking direction, "
+          "shorter than the sole, so no foothold on them can be fully supported, whatever the planner does.")
+    doc.h2("6.2 Formulation with the sole")
+    doc.p("Let the sole be a convex polygon with corners c_k relative to the foot point; for the G1 it is the "
+          "rectangle from 0.06 m behind to 0.13 m ahead of the foot point and 0.035 m to each side, which includes "
+          "a margin of 5 mm around the contact points of the model. The whole sole lies on a convex stone if and "
+          "only if every corner does. For each row r of the stone description {E:stone} this is one linear "
+          "inequality with the support function of the sole:")
+    doc.eq("A_i,r p + h_i,r ≤ b_i,r + (1 − d[t, i]) M_r,   h_i,r = max over k of A_i,r c_k", "sole")
+    doc.p("The constraint replaces {E:bigm}. Since h is a constant, the problem stays a mixed-integer quadratic "
+          "program with the same number of variables. For the axis-aligned rectangles used here it is the same as "
+          "shrinking each stone by the extent of the sole, but the support-function form holds for any convex stone "
+          "and any convex sole. The big-M constant must grow by the largest h, because the relaxed constraint must "
+          "still be inactive for a foot point anywhere in the terrain box; with the old M the relaxations became "
+          "inconsistent and branch and bound stopped with a numerical error.")
+    doc.h2("6.3 A course sized for the G1")
+    doc.p("The second change is the terrain. The G1 course keeps the layout of the benchmark, but every stone is "
+          "large enough for the sole: platforms of 0.6 m × 0.6 m, bridge stones of 0.26 m × 0.30 m with gaps of "
+          "0.08 m, and a lateral stone 0.30 m wide, 0.06 m beside the platforms. Each bridge stone then leaves a "
+          "window of 0.07 m in x in which the foot point may lie with the whole sole supported. The step span is "
+          "raised to 0.64 m, so that the feet may be up to 0.32 m apart in x, which the G1 legs reach in the "
+          "inverse kinematics. With the last bridge stone missing, the gap in front of the goal is 0.42 m, and "
+          "with the sole on the stones on both sides the feet would have to be 0.61 m apart, so terrain B again "
+          "forces the detour. The horizon is 12 steps on terrain A and 16 steps on terrain B; with 14 steps no "
+          "plan exists on B.")
+    doc.p("A third change concerns the solver of the relaxations. With OSQP, a first-order method with moderate "
+          f"accuracy, the plan on terrain A left {osq['n_partial']} soles with a few millimetres off the stone "
+          f"(lowest support {100 * osq['support_min']:.1f} %), because the constraints are met only to the solver "
+          "tolerance. Clarabel, an interior-point solver also available in Drake, meets them to machine precision "
+          f"at a similar solve time ({soA['solve_time_s']:.1f} s against {osq['solve_time_s']:.1f} s), and is used "
+          "for all plans of stage 2.")
+    doc.h2("6.4 Results")
+    doc.fig("figures/phase2_support_fraction.png",
+            "Share of the G1 sole on a stone for every planned foothold: stage 1 plans, point-foot plans on the G1 "
+            "course, and plans with the sole constraint {E:sole}.", "support")
+    doc.fig("figures/phase2_soles_on_g1_course.png",
+            "Plans on the G1 course drawn with the true sole. Top: point foot. Bottom: whole sole constrained to "
+            "the stone.", "soles")
+    doc.p("{F:support} and {F:soles} compare three cases. A larger terrain alone does not help: with a point foot "
+          f"on the G1 course, {ptA['n_partial']} of {len(ptA['support'])} soles on terrain A and {ptB['n_partial']} "
+          f"of {len(ptB['support'])} on terrain B are partly off the stones, the worst with only "
+          f"{100 * ptB['support_min']:.0f} % support. On terrain B the point-foot plan even keeps the right foot on "
+          "the edges of the bridge stones, with most of the sole over the gap between the bridge and the lateral "
+          "stone. It is cheaper than any valid plan only because it is invalid.")
+    doc.p(f"With the sole constraint every one of the {len(soA['support'])} and {len(soB['support'])} footholds has "
+          "its whole sole on a stone. On terrain A the route is the same, and the soles now sit fully on the bridge "
+          f"stones; the cost rises from {ptA['cost']:.2f} to {soA['cost']:.2f} m², by "
+          f"{100 * (soA['cost'] / ptA['cost'] - 1):.0f} %, which is the price of not standing on edges. On terrain "
+          "B the route changes completely: no valid stance on the bridge stones fits the stance-width band, so the "
+          "robot crosses with both feet on the lateral stone, side-stepping up to it and back down to the goal, at "
+          f"a cost of {soB['cost']:.2f} m². The solve times are {soA['solve_time_s']:.1f} s and "
+          f"{soB['solve_time_s']:.0f} s; the longer horizon on B, with {soB['n_binaries']} binary variables, is "
+          "what makes the second one slow.")
+
+    doc.h2("6.5 Comparison of all errors of stages 1 and 2")
+    w1 = json.load(open(os.path.join(RES, "stage1_walking.json")))
+    doc.p("This section collects every error that was found during the two stages, what caused it, how it was "
+          "removed, and how each quality measure of the plans and the walking motion changed. {T:errors} lists the "
+          "errors, {T:metrics} the measures. Stage 1 values are for the plans at robot scale with the stance-width "
+          "band, stage 2 values for the G1 course with the sole constraint.")
+    doc.table([["Error", "Seen as", "Cause", "Removed by", "Stage"],
+               ["feet cross", f"{sB['crossings']} of 11 stances crossed, IK error up to 0.21 m",
+                "square reach is symmetric in y", "stance-width band {E:band}", "1"],
+               ["swing foot cannot stay flat", "IK stops at the ankle roll limit, residual 0.13",
+                "wide stance needs more than 15° of ankle roll", "low weight on swing-foot orientation", "1"],
+               ["last stance free, wrong step cost", "plans differ from the formulation",
+                "loop to N − 1, left foot used in right cost", "corrected loops and cost, tests", "1"],
+               ["sole over the edge", f"{s1A['n_partial']} of {len(s1A['support'])} soles partly off, worst "
+                f"{100 * s1A['support_min']:.0f} %", "point foot, cost pulls the foot to the edge",
+                "sole constraint {E:sole}", "2"],
+               ["stones shorter than the sole", "0.12 m stones, 0.18 m sole", "benchmark scaled by 0.6",
+                "course sized for the G1", "2"],
+               ["branch and bound fails", "relaxation neither optimal nor infeasible",
+                "big-M not enlarged by the sole offset", "M_r plus largest h_r", "2"],
+               ["sole a few mm over the edge", f"{osq['n_partial']} soles at {100 * osq['support_min']:.1f} %",
+                "tolerance of the first-order QP solver", "Clarabel for the relaxations", "2"]],
+              "Errors found in stages 1 and 2, their cause and their removal.", "errors",
+              widths=[1700, 2100, 2000, 2000, 700])
+    def mm(x):
+        return f"{1000 * x:.2f}"
+    rows = [["Measure", "Stage 1, A", "Stage 2, A", "Stage 1, B", "Stage 2, B"],
+            ["route", "bridge", "bridge", "bridge, lateral, bridge", "lateral"],
+            ["soles partly off a stone", f"{s1A['n_partial']} of {len(s1A['support'])}",
+             f"{soA['n_partial']} of {len(soA['support'])}", f"{s1B['n_partial']} of {len(s1B['support'])}",
+             f"{soB['n_partial']} of {len(soB['support'])}"],
+            ["lowest sole support (%)", f"{100 * s1A['support_min']:.0f}", f"{100 * soA['support_min']:.0f}",
+             f"{100 * s1B['support_min']:.0f}", f"{100 * soB['support_min']:.0f}"],
+            ["plan cost (m²)", f"{s1A['cost']:.2f}", f"{soA['cost']:.2f}", f"{s1B['cost']:.2f}", f"{soB['cost']:.2f}"],
+            ["steps, solve time (s)", f"{s1A['n_steps']}, {s1A['solve_time_s']:.1f}",
+             f"{soA['n_steps']}, {soA['solve_time_s']:.1f}", f"{s1B['n_steps']}, {s1B['solve_time_s']:.1f}",
+             f"{soB['n_steps']}, {soB['solve_time_s']:.1f}"],
+            ["walk duration (s)", f"{w1['A']['duration_s']:.2f}", f"{wA['duration_s']:.2f}",
+             f"{w1['B']['duration_s']:.2f}", f"{wB['duration_s']:.2f}"],
+            ["foot position error (mm)", mm(w1["A"]["foot_pos_err_max"]), mm(wA["foot_pos_err_max"]),
+             mm(w1["B"]["foot_pos_err_max"]), mm(wB["foot_pos_err_max"])],
+            ["swing-foot tilt (°)", f"{w1['A']['swing_foot_tilt_max_deg']:.1f}", f"{wA['swing_foot_tilt_max_deg']:.1f}",
+             f"{w1['B']['swing_foot_tilt_max_deg']:.1f}", f"{wB['swing_foot_tilt_max_deg']:.1f}"],
+            ["ZMP tracking error (mm)", mm(w1["A"]["zmp_tracking_max"]), mm(wA["zmp_tracking_max"]),
+             mm(w1["B"]["zmp_tracking_max"]), mm(wB["zmp_tracking_max"])],
+            ["multibody CoM minus LIPM (mm)", f"{1000 * w1['A']['com_multibody_vs_lipm_max']:.3f}",
+             f"{1000 * wA['com_multibody_vs_lipm_max']:.3f}", f"{1000 * w1['B']['com_multibody_vs_lipm_max']:.3f}",
+             f"{1000 * wB['com_multibody_vs_lipm_max']:.3f}"]]
+    doc.table(rows, "Quality measures of the plans and walks of stages 1 and 2 (largest values over the walk).",
+              "metrics", widths=[2800, 1550, 1550, 1600, 1570])
+    doc.p("The decisive change is in the support of the sole: from at most a third of the soles fully supported "
+          "to all of them. Everything else follows from the stricter constraint. The plans cost more, by "
+          f"{100 * (soA['cost'] / s1A['cost'] - 1):.0f} % on terrain A, because the course is longer and the "
+          "steps can no longer end at stone edges, and the walks are longer for the same reason. On terrain B the "
+          "valid route needs 16 steps instead of 10, which raises the solve time from seconds to about 40 s.")
+    doc.p("The foot position error of the inverse kinematics grows from about 0.2 to 0.3 mm to about 0.6 to 1.1 mm. "
+          "The cause is the longer steps of the G1 course: the feet are up to 0.32 m apart instead of 0.24 m, so "
+          "the swing foot moves faster and the leg works closer to full extension, and the fixed number of "
+          "iterations per sample leaves a slightly larger residual. At about 1 mm it is far below any relevant "
+          "length. The swing-foot tilt falls on terrain B from 7.7° to 4.6°, because the stage 2 route has no "
+          "stance as wide as the 0.36 m of stage 1, and rises on terrain A from 0.7° to 2.1° with the longer steps; "
+          "both stay well inside the 15° ankle range. The ZMP tracking error and the difference between the "
+          "multibody CoM and the pendulum are practically unchanged, since they depend on the gait timing, not on "
+          "the footholds. In short, stage 2 removes the one error that made the walks physically invalid and "
+          "leaves every other measure at the same level.")
+
+    # ------------------------------------------------------------------ 7 walking
+    doc.chapter("7 Walking motion of the G1")
+    doc.h2("7.1 Centre of mass and ZMP")
     doc.fig("figures/walking_A.png",
-            "Walking motion on terrain A. Top: feet, ZMP reference, ZMP of the planned CoM path and the CoM. "
-            "Bottom: the same quantities over time; shaded intervals are single support of the left (red) and "
-            "right (blue) foot.", "walkA")
-    doc.fig("figures/walking_B.png", "Walking motion on terrain B, as in the previous figure.", "walkB")
-    doc.p(f"{{F:walkA}} and {{F:walkB}} show the walking motions of the robot setup. Both walks take "
-          f"{wA['duration_s']:.2f} s with {rA['n_moves']} and {rB['n_moves']} foot moves. The CoM follows the ZMP "
-          "reference with the typical smooth sway of pendulum walking: it moves towards the stance foot during "
-          "single support but never reaches it, and it anticipates each shift of the ZMP before it happens, since "
-          "the tracking problem {E:track} knows the whole future. The ZMP of the computed CoM path differs from the "
-          f"reference by at most {1000 * wA['zmp_tracking_max']:.1f} mm on terrain A and "
-          f"{1000 * wB['zmp_tracking_max']:.1f} mm on terrain B, mostly during the fast shifts of double support. "
-          f"During single support it stays within {1000 * zA.max():.1f} mm and {1000 * zB.max():.1f} mm of the centre "
-          "of the stance foot, well inside the sole of the foot. The motion therefore satisfies the ZMP "
-          "condition of the pendulum model with a large margin.")
-    doc.p("On terrain B the lateral sway is much larger, up to 0.30 m, because the stance width reaches 0.36 m on the "
-          "stretch along the gap. This is the price of the route through the band: the body has to move far over each "
-          "stance foot.")
-    doc.h2("5.8 Whole-body motion of the G1")
+            "Walking motion on terrain A of the G1 course. Top: soles, ZMP reference, ZMP of the planned CoM path "
+            "and the CoM. Bottom: the same quantities over time; shaded intervals are single support of the left "
+            "(red) and right (blue) foot.", "walkA")
+    doc.fig("figures/walking_B.png", "Walking motion on terrain B of the G1 course, as in the previous figure.",
+            "walkB")
+    doc.p(f"{{F:walkA}} and {{F:walkB}} show the walking motions for the stage 2 plans. The walks take "
+          f"{wA['duration_s']:.2f} s and {wB['duration_s']:.2f} s. The CoM follows the ZMP reference with the "
+          "typical smooth sway of pendulum walking: it moves towards the stance foot during single support but never "
+          "reaches it, and it anticipates each shift of the ZMP before it happens, since the tracking problem "
+          "{E:track} knows the whole future. The ZMP of the computed CoM path differs from the reference by at most "
+          f"{1000 * wA['zmp_tracking_max']:.1f} mm on terrain A and {1000 * wB['zmp_tracking_max']:.1f} mm on "
+          "terrain B, mostly during the fast shifts of double support. During single support it stays within "
+          f"{1000 * zA.max():.1f} mm and {1000 * zB.max():.1f} mm of the foot point of the stance foot, well inside "
+          "the sole. On terrain B the long side steps onto and off the lateral stone are visible as large lateral "
+          "excursions of the CoM.")
+    doc.h2("7.2 Whole-body motion")
     doc.fig("media/g1_overview_terrain_A.png",
-            "Unitree G1 model walking the plan of terrain A, at two instants. Red and blue pads mark the planned "
-            "positions of the left and right foot.", "g1A")
+            "Unitree G1 model walking the plan of terrain A, at two instants. Red and blue pads show the planned "
+            "soles of the left and right foot.", "g1A")
     doc.fig("media/g1_overview_terrain_B.png",
-            "Unitree G1 model walking the plan of terrain B. The left foot uses the lateral stone, the right foot the "
-            "first and third bridge stones.", "g1B")
-    doc.fig("media/g1_top_terrain_B.png", "Top view of the final stance on terrain B with all planned footholds.",
-            "g1top", width=480)
+            "Unitree G1 model walking the plan of terrain B over the lateral stone.", "g1B")
+    doc.fig("media/g1_top_terrain_B.png", "Top view (orthographic) of the final stance on terrain B with all "
+            "planned soles.", "g1top", width=480)
     doc.fig("figures/kinematic_checks.png",
             "Checks of the whole-body motion: foot position error of the inverse kinematics, foot tilt, and the "
             "distance between the CoM of the full G1 model and the CoM of the pendulum.", "checks")
     doc.p(f"{{F:g1A}} to {{F:g1top}} show the G1 model on the two terrains; the complete walks are available as "
-          "videos in the online repository. {F:checks} quantifies the motion. The largest foot position error of the "
-          f"inverse kinematics is {1000 * wA['foot_pos_err_max']:.2f} mm on terrain A and "
-          f"{1000 * wB['foot_pos_err_max']:.2f} mm on terrain B, so every foot lands where the planner put it. The "
-          f"soles of the stance feet stay flat to within {max(wA['stance_foot_tilt_max_deg'], wB['stance_foot_tilt_max_deg']):.1e}°. "
-          f"The swinging foot tilts by at most {wA['swing_foot_tilt_max_deg']:.1f}° on terrain A and "
-          f"{wB['swing_foot_tilt_max_deg']:.1f}° on terrain B, where the leg spreads to the wide stance; with a "
-          "flat-foot constraint in the air this case had required more than the 15° of ankle roll that the G1 "
-          "provides, and the inverse kinematics had stopped at the joint limit.")
+          "videos in the online repository. The pads in the renders are drawn with the size of the sole, so it can "
+          "be seen directly that every foot stands fully on a stone. {F:checks} quantifies the motion. The "
+          f"largest foot position error of the inverse kinematics is {1000 * wA['foot_pos_err_max']:.2f} mm on "
+          f"terrain A and {1000 * wB['foot_pos_err_max']:.2f} mm on terrain B, so every foot lands where the "
+          "planner put it. The soles of the stance feet stay flat to within "
+          f"{max(wA['stance_foot_tilt_max_deg'], wB['stance_foot_tilt_max_deg']):.1e}°. The swinging foot tilts by "
+          f"at most {wA['swing_foot_tilt_max_deg']:.1f}° on terrain A and {wB['swing_foot_tilt_max_deg']:.1f}° on "
+          "terrain B. In stage 1, with a stance up to 0.36 m wide on the scaled course, a flat-foot constraint in "
+          "the air required more than the 15° of ankle roll that the G1 provides, and the inverse kinematics had "
+          "stopped at the joint limit; the reduced weight on the swing-foot orientation (Section 3.9) solved this.")
     doc.p(f"The CoM of the full multibody model follows the pendulum CoM to within "
           f"{1000 * wA['com_multibody_vs_lipm_max']:.3f} mm on terrain A and "
           f"{1000 * wB['com_multibody_vs_lipm_max']:.3f} mm on terrain B, and its height stays between "
           f"{wB['com_height_range'][0]:.3f} and {wB['com_height_range'][1]:.3f} m, close to the 0.66 m assumed by the "
           "pendulum. The height varies by about 1.5 cm because the swing leg and the arm swing move mass up and "
-          "down. These numbers say that the pendulum model is a consistent description of this motion at the level "
-          "of the kinematics.")
+          "down. At the level of the kinematics the pendulum model is therefore a consistent description of this "
+          "motion.")
 
-    # ------------------------------------------------------------------ 6
-    doc.chapter("6 Discussion")
-    doc.h2("6.1 What the results show")
+    # ------------------------------------------------------------------ 8
+    doc.chapter("8 Discussion")
+    doc.h2("8.1 What the results show")
     doc.p("The mixed-integer planner does what the formulation promises: it finds globally optimal footstep plans, "
-          "including discrete changes of route such as the detour of terrain B, in one to a few seconds for "
-          "horizons of 8 to 10 steps. The study also shows its sensitivities. The solve time grows exponentially "
-          "with the horizon when the relaxation is weak, the sum-to-one constraint is essential, and the big-M "
-          "constant must be computed, not guessed.")
-    doc.p("The most important finding for a real robot is the effect of the reach model. The square model is "
-          "convenient and symmetric, and it is often used in examples of this formulation, but it is not a model of "
-          "a biped. In this project it produced plans with crossing feet that the G1 could not execute. A linear "
-          "stance-width band fixes this without changing the class of the problem, and it even made the solver "
-          "faster. The general lesson is that the planner must be tested with the kinematics of the robot it plans "
-          "for: dots on a map can look reasonable and still be unwalkable.")
-    doc.h2("6.2 Limitations")
+          "including discrete changes of route such as the detours of terrain B, in seconds for horizons of 8 to 12 "
+          "steps. The study also shows its sensitivities. The solve time grows exponentially with the horizon when "
+          "the relaxation is weak, the sum-to-one constraint is essential, and the big-M constant must be computed, "
+          "not guessed.")
+    doc.p("The two most important findings for a real robot are about the model of the foot and the legs. The "
+          "square reach model lets the feet cross, and the point foot lets the sole hang over the edge. Both are "
+          "convenient for the optimisation and both produce plans that look reasonable as dots on a map but cannot "
+          "be walked. Each is fixed by linear constraints that do not change the class of the problem: the "
+          "stance-width band {E:band} and the sole constraint {E:sole}. The general lesson is that the planner must "
+          "be tested with the geometry and kinematics of the robot it plans for, with checks that measure the right "
+          "quantity: the stage 1 checks measured the foot point and passed, while the sole was half off the stone.")
+    doc.h2("8.2 Limitations")
     doc.bullets([
         "The walking motion is kinematic. The ZMP condition is satisfied for the pendulum model and the multibody "
-        "CoM follows the pendulum, but the motion has not been run in a dynamic simulation with contact forces, "
+        "CoM follows the pendulum, but the motion has not yet been run in a dynamic simulation with contact forces, "
         "joint torque limits and a feedback controller.",
         "The pendulum assumes a constant CoM height and no angular momentum about the CoM. The swing of the arms "
         "and legs creates angular momentum that would shift the true ZMP, typically by a few centimetres.",
-        "The terrains are flat and the stones are axis-aligned rectangles. Foot orientation is fixed, so the robot "
-        "cannot turn.",
-        "The stance-width band is written in world coordinates and assumes walking in the x direction.",
-        "The branch-and-bound implementation of Drake with OSQP is slower than commercial mixed-integer solvers; the "
-        "absolute solve times are therefore conservative, while the trends are general.",
+        "All stones are at the same height, the stones are axis-aligned rectangles, and the foot orientation is "
+        "fixed, so the robot cannot turn.",
+        "The stance-width band and the sole constraint are written in world coordinates and assume walking in the "
+        "x direction.",
+        "The branch-and-bound implementation of Drake is slower than commercial mixed-integer solvers; the absolute "
+        "solve times are therefore conservative, while the trends are general.",
     ])
 
-    # ------------------------------------------------------------------ 7
-    doc.chapter("7 Conclusions and future work")
-    doc.h2("7.1 Conclusions")
+    # ------------------------------------------------------------------ 9
+    doc.chapter("9 Conclusions and future work")
+    doc.h2("9.1 Conclusions")
     doc.numbered([
         f"The MIQP footstep planner finds globally optimal plans on the stepping-stone course in about "
         f"{cA['solve_time_s']:.0f} s and chooses the detour by itself when a stone is missing.",
@@ -509,21 +663,28 @@ def build(doc, P, E, W):
         "step, so horizon length is the main cost driver.",
         "Without the sum-to-one constraint the optimiser places feet in the gap; with a big-M constant 100 times "
         "too large branch and bound fails numerically.",
-        f"The square reach model gives {sB['crossings']} crossed stances on terrain B at robot scale. A stance-width "
-        "band removes them and gives a plan that the G1 walks with foot errors below 0.3 mm.",
-        "The ZMP stays within 1 mm of the stance foot centre during single support, and the multibody CoM follows "
-        "the pendulum CoM to within 0.1 mm.",
+        f"The square reach model gives {sB['crossings']} crossed stances on terrain B at robot scale; a stance-width "
+        "band removes them.",
+        f"With a point foot, up to {s1A['n_partial']} of {len(s1A['support'])} soles hang partly over a stone edge, "
+        f"the worst with {100 * s1A['support_min']:.0f} % support. The sole constraint, a course sized for the G1 "
+        "and an interior-point solver for the relaxations give 100 % support for every foothold.",
+        "The G1 walks both plans with foot position errors of about 1 mm or less, the ZMP stays within a few "
+        "millimetres of the stance foot point during single support, and the multibody CoM follows the pendulum "
+        "CoM to within 0.1 mm.",
     ], instance=2)
-    doc.h2("7.2 Future work")
-    doc.p("The following extensions are planned as separate stages of the project:")
+    doc.h2("9.2 Future work")
+    doc.p("The project continues in stages, each a separate version of the repository:")
     doc.bullets([
-        "Dynamic simulation of the walk in MuJoCo with a whole-body controller that tracks the planned motion with "
-        "contact forces and torque limits.",
-        "Comparison of the big-M formulation with the convex hull formulation {R:vielma}, and of solve times with "
-        "the number of regions.",
-        "Harder terrains: random stone fields and stones at different heights, with a 3D reach model.",
-        "Foot orientation with the piecewise-linear sine and cosine approximation of Deits and Tedrake {R:deits14}, "
-        "so that the robot can turn.",
+        "Stage 3: stones at different heights. The height of each foothold follows from the binary stone "
+        "assignment, a step-height limit is added, the swing foot must clear the edges of higher stones, and the "
+        "CoM height follows the terrain. Test terrains: a bridge of stones at different heights, stairs and random "
+        "stone fields.",
+        "Stage 4: dynamic simulation of the walk in MuJoCo with a whole-body controller, based on inverse dynamics "
+        "with contact forces and feedback on the divergent component of motion {R:dcm}, so that the ZMP is measured "
+        "from contact forces and the walk can be tested against pushes and model errors.",
+        "Later stages: foot orientation with the piecewise-linear sine and cosine approximation of Deits and "
+        "Tedrake {R:deits14}, so that the robot can turn, and the convex hull formulation {R:vielma} compared with "
+        "big-M.",
     ])
 
 
@@ -532,7 +693,8 @@ def appendix(doc):
     doc.p("All results of this report are reproduced from the repository with the following commands.")
     doc.code(["pip install -r requirements.txt",
               "python scripts/run_experiments.py        # plans and planner study, about 5 min",
-              "MUJOCO_GL=egl python scripts/render_walk.py   # walking motion, IK, video, about 8 min",
+              "python scripts/run_phase2.py             # sole support, stage 2, about 2 min",
+              "MUJOCO_GL=egl python scripts/render_walk.py   # walking motion, IK, video, about 10 min",
               "python scripts/make_figures.py           # figures of this report",
               "pytest -q"])
     doc.p("The G1 model is taken from the MuJoCo Menagerie under its BSD-3-Clause licence; unused hand meshes were "
@@ -546,9 +708,9 @@ def appendix(doc):
 
 
 def main():
-    P, E, W = J("plans.json"), J("experiments.json"), J("walking.json")
+    P, E, W, P2 = J("plans.json"), J("experiments.json"), J("walking.json"), J("phase2.json")
     doc = Doc(REFS)
-    build(doc, P, E, W)
+    build(doc, P, E, W, P2)
     refs = doc.resolve()
     doc.chapter("References")
     doc.blocks.append({"type": "refs", "items": refs})
@@ -571,12 +733,15 @@ def main():
         "harder terrain grows by a factor of 2.2 to 2.8 per added step, that without the one-stone-per-foot "
         "constraint the optimiser places feet in the gap, and that a big-M constant 100 times larger than needed "
         "makes branch and bound fail numerically.",
-        "The main finding for a real robot concerns the kinematic reach model. The symmetric square model often "
-        "used with this formulation produces, at robot scale, a plan in which the feet cross in 6 of 11 stances, "
-        "which the humanoid cannot walk. A linear stance-width band removes all crossings, changes the optimal "
-        "route and shortens the solve time. With it, the G1 walks both terrains with foot position errors below "
-        "0.3 mm, the zero-moment point stays within 1 mm of the stance foot centre during single support, and the "
-        "centre of mass of the full multibody model follows the pendulum to within 0.1 mm.",
+        "Two findings matter for a real robot. First, the symmetric square reach model often used with this "
+        "formulation produces, at robot scale, a plan in which the feet cross in 6 of 11 stances; a linear "
+        "stance-width band removes all crossings. Second, a point foot lets the optimiser put the foot at the very "
+        "edge of a stone: up to three quarters of the planned G1 soles hang partly over an edge, the worst with "
+        "only 16 % of the sole supported. A sole constraint written with the support function of the foot "
+        "polygon, a stepping-stone course sized for the G1 and an interior-point solver for the relaxations give "
+        "full support for every foothold. With these plans the G1 walks both terrains with foot position errors of "
+        "about 1 mm or less, the zero-moment point stays within a few millimetres of the stance foot during single "
+        "support, and the centre of mass of the full multibody model follows the pendulum to within 0.1 mm.",
     ]
     content = {
         "kind": "Project report",
@@ -589,13 +754,13 @@ def main():
         "date": "December 2026",
         "running_head": "Footstep planning and humanoid walking",
         "abstract": abstract,
-        "keywords": "footstep planning; mixed-integer quadratic programming; branch and bound; big-M; humanoid "
+        "keywords": "footstep planning; foot sole constraint; mixed-integer quadratic programming; branch and bound; big-M; humanoid "
                     "robot; zero-moment point; linear inverted pendulum; inverse kinematics; Unitree G1; MuJoCo; Drake",
         "nomenclature": [
             ["A_i, b_i", "halfspace description of stone i"], ["B", "bounding box of the terrain"],
-            ["c", "centre of a stone"], ["d_L, d_R", "binary stone assignment of the left and right foot"],
+            ["c", "centre of a stone"], ["c_k", "corners of the sole relative to the foot point"], ["d_L, d_R", "binary stone assignment of the left and right foot"],
             ["e", "task error of the inverse kinematics"], ["f", "binary: left foot moves first"],
-            ["g", "gravitational acceleration, 9.81 m/s²"], ["h", "swing-foot clearance"],
+            ["g", "gravitational acceleration, 9.81 m/s²"], ["h_i,r", "support function of the sole for row r of stone i"], ["h", "swing-foot clearance"],
             ["J", "task Jacobian"], ["M", "big-M constant"], ["N", "number of steps"],
             ["n", "number of stones"], ["p", "zero-moment point"], ["p_L, p_R", "left and right foot position"],
             ["q", "joint configuration"], ["r, w_T", "weights of the ZMP tracking problem"],

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import time
 
 import numpy as np
-from pydrake.solvers import MathematicalProgram, MixedIntegerBranchAndBound, OsqpSolver
+from pydrake.solvers import MathematicalProgram, MixedIntegerBranchAndBound, OsqpSolver, ClarabelSolver
 
 
 @dataclass
@@ -60,8 +60,16 @@ class FootstepPlan:
 
 
 def plan_footsteps(terrain, n_steps, step_span, foot_offset=0.2, one_stone_per_foot=True,
-                   big_m=None, min_width=None, max_width=None):
-    """Solve the footstep MIQP; raises ValueError when no plan exists."""
+                   big_m=None, min_width=None, max_width=None, sole=None, solver="osqp"):
+    """Solve the footstep MIQP; raises ValueError when no plan exists.
+
+    sole = (x_back, x_front, half_width) of the foot sole around the foot point. When
+    given, the whole sole, not only the foot point, must lie on the selected stone:
+    for every stone row a_r x <= b_r the support function of the sole,
+    h_r = max over the sole corners c of a_r c, is added, a_r p + h_r <= b_r.
+    For a convex sole and convex stones this is exact. With sole=None the foot is a
+    point, as in the original formulation.
+    """
     prog = MathematicalProgram()
     n_st = len(terrain)
     pL = prog.NewContinuousVariables(n_steps + 1, 2, "pL")
@@ -103,12 +111,20 @@ def plan_footsteps(terrain, n_steps, step_span, foot_offset=0.2, one_stone_per_f
             prog.AddLinearEqualityConstraint(np.ones((1, n_st)), [1.0], dL[t])
             prog.AddLinearEqualityConstraint(np.ones((1, n_st)), [1.0], dR[t])
 
-    M = terrain.big_m() if big_m is None else np.broadcast_to(big_m, (4,))
+    if sole is None:
+        corners = np.zeros((1, 2))
+    else:
+        xb, xf, hw = sole
+        corners = np.array([[-xb, -hw], [-xb, hw], [xf, -hw], [xf, hw]])
+    # smallest valid M: the sole offset h_r adds to the largest violation over the box
+    h_max = np.max([np.max(corners @ s.A.T, axis=0) for s in terrain.stones], axis=0)
+    M = terrain.big_m() + h_max if big_m is None else np.broadcast_to(big_m, (4,))
     for t in range(n_steps + 1):
         for i, s in enumerate(terrain.stones):
+            h = np.max(corners @ s.A.T, axis=0)
             for p, d in ((pL[t], dL[t, i]), (pR[t], dR[t, i])):
                 for r in range(4):
-                    prog.AddLinearConstraint(s.A[r] @ p + M[r] * d <= s.b[r] + M[r])
+                    prog.AddLinearConstraint(s.A[r] @ p + M[r] * d <= s.b[r] - h[r] + M[r])
 
     for t in range(n_steps):
         for p in (pL, pR):
@@ -116,7 +132,8 @@ def plan_footsteps(terrain, n_steps, step_span, foot_offset=0.2, one_stone_per_f
             prog.AddQuadraticCost(step @ step)
 
     t0 = time.perf_counter()
-    bnb = MixedIntegerBranchAndBound(prog, OsqpSolver().solver_id())
+    sid = OsqpSolver().solver_id() if solver == "osqp" else ClarabelSolver().solver_id()
+    bnb = MixedIntegerBranchAndBound(prog, sid)
     status = bnb.Solve()
     dt = time.perf_counter() - t0
     if status != status.kSolutionFound:

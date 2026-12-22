@@ -8,40 +8,46 @@
    "bridge_3",
    "goal"
   ],
-  "duration_s": 12.25,
-  "frames": 409,
-  "ik_residual_max": 0.0006314574860547265,
-  "ik_residual_median": 1.236178898839758e-06,
-  "foot_pos_err_max": 0.00020055861165618646,
+  "duration_s": 14.15,
+  "frames": 472,
+  "support_fraction_min": 0.9999999999999998,
+  "n_steps": 12,
+  "cost": 1.4668375018643038,
+  "solve_time_s": 3.4750479109999333,
+  "ik_residual_max": 0.001953287438417383,
+  "ik_residual_median": 1.3146328995687366e-06,
+  "foot_pos_err_max": 0.0006205991883736092,
   "stance_foot_tilt_max_deg": 4.517745487845102e-06,
-  "swing_foot_tilt_max_deg": 0.6860651641332753,
-  "zmp_tracking_max": 0.003913677781668928,
-  "com_multibody_vs_lipm_max": 8.417464910426276e-06,
+  "swing_foot_tilt_max_deg": 2.1225572880345354,
+  "zmp_tracking_max": 0.0043845222321465815,
+  "com_multibody_vs_lipm_max": 2.5974667185568734e-05,
   "com_height_range": [
-   0.6373274329199221,
-   0.6516452467577157
+   0.6372200162239371,
+   0.6519851305989984
   ]
  },
  "B": {
   "route": [
    "initial",
-   "bridge_0",
    "lateral",
-   "bridge_2",
    "goal"
   ],
-  "duration_s": 12.25,
-  "frames": 409,
-  "ik_residual_max": 0.006657089396287351,
-  "ik_residual_median": 1.6761055421999738e-06,
-  "foot_pos_err_max": 0.00029491947168646656,
-  "stance_foot_tilt_max_deg": 2.066767164616705e-05,
-  "swing_foot_tilt_max_deg": 7.650755163991091,
-  "zmp_tracking_max": 0.005844829423574505,
-  "com_multibody_vs_lipm_max": 6.457886210325253e-05,
+  "duration_s": 17.95,
+  "frames": 599,
+  "support_fraction_min": 0.9999999999999992,
+  "n_steps": 16,
+  "cost": 1.9963708360192773,
+  "solve_time_s": 38.19047327099997,
+  "ik_residual_max": 0.004008511662413922,
+  "ik_residual_median": 1.3296813900611145e-06,
+  "foot_pos_err_max": 0.0010734392894279697,
+  "stance_foot_tilt_max_deg": 1.3390916398898968e-05,
+  "swing_foot_tilt_max_deg": 4.598088000452809,
+  "zmp_tracking_max": 0.005840252249979,
+  "com_multibody_vs_lipm_max": 4.3551396566421374e-05,
   "com_height_range": [
-   0.637292377976363,
-   0.6519146211017718
+   0.6371990947173737,
+   0.6531292627494277
   ]
  }
 }

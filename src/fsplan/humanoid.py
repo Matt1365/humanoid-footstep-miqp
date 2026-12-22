@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 G1_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "third_party", "unitree_g1"))
 LEG_JOINTS = [f"{s}_{j}_joint" for s in ("left", "right")
               for j in ("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll")]
+G1_SOLE = (0.06, 0.13, 0.035)  # sole extent behind, ahead of and beside the foot site [m], with 5 mm margin
 FOOT_Z = 0.033          # sole site height above the ground in the stand keyframe [m]
 
 

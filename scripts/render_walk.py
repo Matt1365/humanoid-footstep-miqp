@@ -17,12 +17,14 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 from fsplan import Terrain, plan_footsteps  # noqa: E402
-from fsplan.humanoid import FOOT_Z, G1Kinematics, joint_trajectory, scene_xml  # noqa: E402
+from fsplan.humanoid import FOOT_Z, G1_SOLE, G1Kinematics, joint_trajectory, scene_xml  # noqa: E402
 from fsplan.walking import Gait, walking_motion  # noqa: E402
 
 MEDIA = os.path.join(ROOT, "media")
 RES = os.path.join(ROOT, "results")
-ROBOT = dict(scale=0.6, n_steps=10, step_span=0.48, foot_offset=0.2, min_width=0.12, max_width=0.36)
+# G1 course: stones sized for the G1 sole, whole sole constrained to the stone
+G1 = dict(step_span=0.64, foot_offset=0.2, min_width=0.12, max_width=0.36, sole=G1_SOLE, solver="clarabel")
+N_STEPS = {"A": 12, "B": 16}
 TERRAINS = {"A": [1, 1, 1, 1], "B": [1, 1, 1, 0]}
 LEFT_RGBA = np.array([0.85, 0.25, 0.20, 0.9])
 RIGHT_RGBA = np.array([0.15, 0.40, 0.85, 0.9])
@@ -46,13 +48,32 @@ def footprints(scn, plan, upto=None):
             if key in seen:
                 continue
             seen.add(key)
-            add_marker(scn, [arr[t, 0] + 0.02, arr[t, 1], 0.003], [0.075, 0.035, 0.003], rgba)
+            xb, xf, hw = G1_SOLE
+            add_marker(scn, [arr[t, 0] + (xf - xb) / 2, arr[t, 1], 0.003], [(xb + xf) / 2, hw, 0.003], rgba)
+
+
+def top_view(r, m, d, q, plan, lo, hi, name):
+    """Top view from far away with a narrow field of view, close to orthographic, so the
+    tall robot is not shifted against the stones below it by perspective."""
+    d.qpos[:] = q
+    mujoco.mj_forward(m, d)
+    cam = mujoco.MjvCamera()
+    cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+    fovy = m.vis.global_.fovy
+    m.vis.global_.fovy = 8.0
+    span = max((hi[0] - lo[0]) * 720 / 1280, hi[1] - lo[1]) + 0.25
+    cam.lookat[:] = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0]
+    cam.distance = span / (2 * np.tan(np.radians(4.0)))
+    cam.azimuth, cam.elevation = 90, -89.9
+    r.update_scene(d, cam, mujoco.MjvOption())
+    footprints(r.scene, plan)
+    imageio.imwrite(os.path.join(MEDIA, f"g1_top_terrain_{name}.png"), r.render())
+    m.vis.global_.fovy = fovy
 
 
 def render(name, fast=False, size=(1280, 720)):
-    ter = Terrain.bridge(TERRAINS[name], scale=ROBOT["scale"])
-    plan = plan_footsteps(ter, ROBOT["n_steps"], ROBOT["step_span"], ROBOT["foot_offset"],
-                          min_width=ROBOT["min_width"], max_width=ROBOT["max_width"])
+    ter = Terrain.g1_course(TERRAINS[name])
+    plan = plan_footsteps(ter, N_STEPS[name], **G1)
     motion = walking_motion(plan, Gait(), foot_z=FOOT_Z)
     kin = G1Kinematics(scene_xml(ter))
     qs, ik_err, pelvis_z = joint_trajectory(kin, motion)
@@ -116,14 +137,10 @@ def render(name, fast=False, size=(1280, 720)):
         footprints(r.scene, plan)
         stills.append(r.render())
     imageio.imwrite(os.path.join(MEDIA, f"g1_overview_terrain_{name}.png"), np.concatenate(stills, axis=1))
-    d.qpos[:] = qs[-1]
-    mujoco.mj_forward(m, d)
-    cam.lookat[:] = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0]
-    cam.distance, cam.azimuth, cam.elevation = 3.3, 90, -89
-    r.update_scene(d, cam, opt)
-    footprints(r.scene, plan)
-    imageio.imwrite(os.path.join(MEDIA, f"g1_top_terrain_{name}.png"), r.render())
+    top_view(r, m, d, qs[-1], plan, lo, hi, name)
     summary = dict(route=plan.route(ter), duration_s=float(motion.t[-1]), frames=len(frames),
+                   support_fraction_min=float(min(ter.support_fraction(x, G1_SOLE) for x in np.vstack([plan.left, plan.right]))),
+                   n_steps=int(plan.n_steps), cost=float(plan.cost), solve_time_s=float(plan.solve_time),
                    ik_residual_max=float(ik_err.max()), ik_residual_median=float(np.median(ik_err)), foot_pos_err_max=float(pos_err.max()), stance_foot_tilt_max_deg=float(tilt[stance].max()), swing_foot_tilt_max_deg=float(tilt[~stance].max()) if (~stance).any() else 0.0,
                    zmp_tracking_max=float(np.abs(motion.zmp - motion.zmp_ref).max()),
                    com_multibody_vs_lipm_max=float(np.abs(com_mb[:, :2] - motion.com).max()),

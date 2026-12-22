@@ -176,21 +176,27 @@ def fig_no_sum_to_one(plans, exp):
 
 
 def fig_walking(name, plans):
+    """Walking motion of stage 2: G1 course, whole sole on the stone."""
+    from fsplan.humanoid import G1_SOLE
     z = np.load(os.path.join(RES, f"walk_{name}.npz"))
-    p = plans[f"robot_{name}"]
-    ter = Terrain.bridge(p["bridge"], scale=p["setup"]["scale"])
+    p = json.load(open(os.path.join(RES, "phase2.json")))[f"sole_{name}"]
+    ter = Terrain.g1_course(p["bridge"])
     fig = plt.figure(figsize=(14, 9))
     gs = fig.add_gridspec(2, 2, height_ratios=[1.25, 1], hspace=0.55, wspace=0.18)
     ax = fig.add_subplot(gs[0, :])
     draw_terrain(ax, ter)
-    draw_plan(ax, ter, p, numbers=False, ms=7)
+    draw_soles(ax, p, G1_SOLE)
+    ax.set_xlim(-0.35, 2.4)
     ax.plot(*z["zmp_ref"].T, color="#7d3c98", lw=1.6, ls="--", label="ZMP reference", zorder=4)
     ax.plot(*z["zmp"].T, color="#7d3c98", lw=1.0, alpha=0.9, label="ZMP of the CoM path", zorder=4)
     ax.plot(*z["com"].T, color="black", lw=2.4, label="centre of mass (LIPM)", zorder=5)
     ax.set_title(f"Terrain {name}: walking motion of the G1 over the planned footsteps", loc="left")
     ax.set_xlabel("x (m)")
     ax.set_ylabel("y (m)")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=5, fontsize=11)
+    h, l = ax.get_legend_handles_labels()
+    h += [Patch(facecolor=LEFT, alpha=0.55), Patch(facecolor=RIGHT, alpha=0.55)]
+    l += ["left sole", "right sole"]
+    ax.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=5, fontsize=11)
     for k, lab in enumerate("xy"):
         a = fig.add_subplot(gs[1, k])
         t = z["t"]
@@ -238,6 +244,62 @@ def fig_checks(walk):
     plt.close(fig)
 
 
+def draw_soles(ax, plan, sole, ms=None):
+    xb, xf, hw = sole
+    for arr, col, lab in ((np.array(plan["left"]), LEFT, "left sole"), (np.array(plan["right"]), RIGHT, "right sole")):
+        seen = set()
+        for k, x in enumerate(arr):
+            key = (round(x[0], 3), round(x[1], 3))
+            if key in seen:
+                continue
+            seen.add(key)
+            ax.add_patch(Rectangle((x[0] - xb, x[1] - hw), xb + xf, 2 * hw, facecolor=col, alpha=0.55,
+                                   edgecolor=col, lw=1.2, zorder=3))
+            ax.plot(*x, "o", color="black", ms=3, zorder=4)
+
+
+def fig_phase2(P2, sole):
+    fig, axes = plt.subplots(2, 2, figsize=(14, 7.4))
+    for row, kind, rowtitle in ((0, "point", "point foot"), (1, "sole", "whole sole on the stone")):
+        for col, t in enumerate("AB"):
+            p = P2[f"{kind}_{t}"]
+            ter = Terrain.g1_course(p["bridge"])
+            ax = axes[row, col]
+            draw_terrain(ax, ter)
+            draw_soles(ax, p, sole)
+            ax.set_xlim(-0.35, 2.4)
+            ax.set_title(f"Terrain {t}, {rowtitle}: {p['n_partial']} of {len(p['support'])} soles partly "
+                         f"off a stone\nlowest support {100 * p['support_min']:.0f} %, cost {p['cost']:.2f} m²",
+                         loc="left", fontsize=13)
+            if row == 1:
+                ax.set_xlabel("x (m)")
+            if col == 0:
+                ax.set_ylabel("y (m)")
+    hs = [Patch(facecolor=LEFT, alpha=0.55, label="left sole"), Patch(facecolor=RIGHT, alpha=0.55, label="right sole")]
+    fig.tight_layout(h_pad=1.0)
+    fig.legend(handles=hs, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.04))
+    fig.savefig(os.path.join(FIG, "phase2_soles_on_g1_course.png"))
+    plt.close(fig)
+
+    fig, ax = plt.subplots(figsize=(11, 4.8))
+    groups = [("stage1_A", "stage 1\nterrain A"), ("stage1_B", "stage 1\nterrain B"),
+              ("point_A", "point foot\nterrain A"), ("point_B", "point foot\nterrain B"),
+              ("sole_A", "sole constraint\nterrain A"), ("sole_B", "sole constraint\nterrain B")]
+    cols = ["#b9770e", "#b9770e", "#7f8c8d", "#7f8c8d", "#2e86c1", "#2e86c1"]
+    rng = np.random.default_rng(1)
+    for i, ((k, lab), c) in enumerate(zip(groups, cols)):
+        v = 100 * np.array(P2[k]["support"])
+        ax.plot(i + rng.uniform(-0.15, 0.15, len(v)), v, "o", color=c, ms=7, alpha=0.75, mec="white", mew=0.6)
+        ax.plot([i - 0.25, i + 0.25], [np.median(v)] * 2, color="black", lw=2.2)
+    ax.set_xticks(range(len(groups)), [g[1] for g in groups])
+    ax.set_ylabel("sole area on a stone (%)")
+    ax.set_ylim(0, 108)
+    ax.axhline(100, color="#6B6B6B", lw=1, ls="--")
+    ax.set_title("Share of the G1 sole that stands on a stone, every planned foothold (bar: median)", loc="left")
+    fig.savefig(os.path.join(FIG, "phase2_support_fraction.png"))
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     os.makedirs(FIG, exist_ok=True)
     plans = json.load(open(os.path.join(RES, "plans.json")))
@@ -254,4 +316,7 @@ if __name__ == "__main__":
             walk[n] = True
     if walk:
         fig_checks(walk)
+    if os.path.exists(os.path.join(RES, "phase2.json")):
+        from fsplan.humanoid import G1_SOLE
+        fig_phase2(json.load(open(os.path.join(RES, "phase2.json"))), G1_SOLE)
     print("figures written to", FIG)

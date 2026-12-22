@@ -7,7 +7,7 @@ joint angles from inverse kinematics.
 
 ![G1 walking the plan of terrain B](media/g1_walk_terrain_B.gif)
 
-The full report (31 pages, theory, literature, results) is in
+The full report (36 pages, theory, literature, results) is in
 [report/footstep_planning_report.pdf](report/footstep_planning_report.pdf).
 
 ## What the project does
@@ -18,11 +18,54 @@ The full report (31 pages, theory, literature, results) is in
    big-M constant.
 3. Shows that the usual square reach model lets the feet cross, which a biped cannot walk, and replaces it
    with a stance-width band.
-4. Builds the walking motion and solves the inverse kinematics of the 35-DoF G1, then checks foot placement,
+4. Constrains the whole sole of the G1 foot, not only a foot point, to the stones, on a course sized
+   for the G1 (stage 2).
+5. Builds the walking motion and solves the inverse kinematics of the 35-DoF G1, then checks foot placement,
    foot tilt against the ankle limits, the ZMP against the stance foot, and the multibody CoM against the
    pendulum.
 
-## Main results
+## Stages
+
+The project grows in stages, each a separate commit:
+
+| Stage | Content |
+|---|---|
+| 1 | MIQP planner with a point foot, planner study, stance-width band, LIPM walking and G1 inverse kinematics |
+| 2 | Whole sole on the stone: sole constraint, course sized for the G1, sole support checked for every foothold |
+| 3 (next) | Stones at different heights, stairs and random stone fields |
+| 4 (next) | Dynamic simulation in MuJoCo with a whole-body controller and push tests |
+
+## Stage 2: the whole sole on the stone
+
+With a point foot the optimiser puts the foot point right at the stone edge, because short steps are
+cheap. Measured with the real G1 sole (about 0.18 m x 0.06 m), 16 of 22 footholds of the stage 1 plans
+were only partly supported, the worst with 18 % of the sole on the stone.
+
+Stage 2 constrains every corner of the sole to the selected stone. For row r of stone i this is one linear
+inequality with the support function of the sole, so the problem stays an MIQP:
+
+```
+A_i,r p + h_i,r <= b_i,r + (1 - d[t, i]) M_r,     h_i,r = max over sole corners c_k of A_i,r c_k
+```
+
+The course is rebuilt at G1 size (bridge stones 0.26 m x 0.30 m), M is enlarged by the sole offset, and
+the relaxations are solved with Clarabel instead of OSQP, whose tolerance left soles a few millimetres
+over the edge.
+
+| Plan | Soles partly off a stone | Lowest support |
+|---|---|---|
+| Stage 1, terrain A / B | 16 of 22 / 14 of 22 | 18 % / 18 % |
+| Point foot on the G1 course, A / B | 20 of 26 / 24 of 34 | 34 % / 16 % |
+| Sole constraint, A / B | 0 of 26 / 0 of 34 | 100 % / 100 % |
+
+| Soles: point foot against sole constraint | Sole support of every foothold |
+|---|---|
+| ![](figures/phase2_soles_on_g1_course.png) | ![](figures/phase2_support_fraction.png) |
+
+The report (chapter 6.5) compares every error and quality measure of stage 1 and stage 2 and explains
+the causes.
+
+## Stage 1 results
 
 | Case | Route | Cost (m²) | Solve time (s) | Stances with left foot not left of right |
 |---|---|---|---|---|
@@ -35,15 +78,15 @@ The full report (31 pages, theory, literature, results) is in
 - On terrain B the solve time grows by a factor of 2.2 to 2.8 per added step (40 s at 12 steps).
 - Without the sum-to-one constraint, two footholds end in the gap. A big-M constant 100 times larger
   than needed makes branch and bound fail.
-- Walking the band plans, the G1 keeps foot position errors below 0.3 mm, the ZMP stays within 1 mm of
-  the stance foot centre in single support, and the CoM of the full model follows the pendulum to within
-  0.1 mm.
+- Walking the stage 2 plans, the G1 keeps foot position errors of about 1 mm or less, the ZMP stays
+  within a few millimetres of the stance foot in single support, and the CoM of the full model follows the
+  pendulum to within 0.1 mm.
 
 | Plans on the reference course | Square reach against stance-width band |
 |---|---|
 | ![](figures/plans_course.png) | ![](figures/plans_robot_reach_models.png) |
 
-| Walking motion, terrain B | Solve time against problem size |
+| Walking motion, terrain B (stage 2 plan) | Solve time against problem size |
 |---|---|
 | ![](figures/walking_B.png) | ![](figures/solve_time_scaling.png) |
 
@@ -68,7 +111,7 @@ M is computed per constraint row from the terrain bounding box, which is the sma
 
 ```
 src/fsplan/        terrain.py, planner.py (MIQP), walking.py (LIPM, ZMP, swing), humanoid.py (G1 scene, IK)
-scripts/           run_experiments.py, render_walk.py, make_figures.py
+scripts/           run_experiments.py, run_phase2.py, render_walk.py, make_figures.py
 tests/             pytest tests of planner and walking motion
 results/           plans, experiments and walking data (JSON, NPZ)
 figures/, media/   figures, MP4 and GIF of the G1
@@ -81,20 +124,19 @@ third_party/       Unitree G1 model (MuJoCo Menagerie, BSD-3-Clause)
 ```
 pip install -r requirements.txt
 python scripts/run_experiments.py               # about 5 min
+python scripts/run_phase2.py                    # about 2 min
 MUJOCO_GL=egl python scripts/render_walk.py     # about 8 min, MUJOCO_GL=glfw on a desktop
 python scripts/make_figures.py
 pytest -q
 ```
 
-Tools: Drake (MathematicalProgram, MixedIntegerBranchAndBound with OSQP), MuJoCo, NumPy, SciPy,
+Tools: Drake (MathematicalProgram, MixedIntegerBranchAndBound with OSQP and Clarabel), MuJoCo, NumPy, SciPy,
 Matplotlib.
 
-## Next steps
+## Later stages
 
-- Dynamic simulation with a whole-body controller and contact forces
-- Convex hull formulation compared with big-M
-- Random stone fields and stones at different heights
 - Foot yaw with piecewise-linear sine and cosine, so the robot can turn
+- Convex hull formulation compared with big-M
 
 ## References
 

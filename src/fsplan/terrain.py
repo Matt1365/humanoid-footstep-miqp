@@ -66,6 +66,40 @@ class Terrain:
         return cls(stones)
 
     @classmethod
+    def g1_course(cls, bridge, stone_len=0.26, stone_w=0.30, gap=0.08, platform=0.6, clear=0.06,
+                  lateral_w=0.30):
+        """Stepping-stone course sized for the Unitree G1 foot (sole about 0.18 m x 0.07 m).
+
+        Same layout as ``bridge``: initial and goal platforms, a bridge of stones in the
+        lower half and a lateral detour along the top, but every stone is long enough
+        that the whole sole fits on it.
+        """
+        bridge = [bool(v) for v in bridge]
+        P = platform
+        stones = [SteppingStone([0.0, 0.0], P, P, "initial")]
+        pitch = stone_len + gap
+        x0 = P / 2 + gap + stone_len / 2
+        for i in np.flatnonzero(bridge):
+            stones.append(SteppingStone([x0 + i * pitch, -stone_w / 2], stone_len, stone_w, f"bridge_{i}"))
+        goal_x = P / 2 + gap + len(bridge) * pitch + P / 2
+        stones.append(SteppingStone([goal_x, 0.0], P, P, "goal"))
+        lat_y = P / 2 + clear + lateral_w / 2
+        stones.append(SteppingStone([goal_x / 2, lat_y], goal_x + P, lateral_w, "lateral"))
+        return cls(stones)
+
+    def support_fraction(self, p, sole):
+        """Share of the sole rectangle (x_back, x_front, half_width around the foot
+        point p) that lies on a stone; stones do not overlap."""
+        xb, xf, hw = sole
+        lo = np.array([p[0] - xb, p[1] - hw]); hi = np.array([p[0] + xf, p[1] + hw])
+        area = 0.0
+        for st in self.stones:
+            d = np.minimum(hi, st.upper) - np.maximum(lo, st.lower)
+            if np.all(d > 0):
+                area += d[0] * d[1]
+        return area / ((xb + xf) * 2 * hw)
+
+    @classmethod
     def random_field(cls, n_stones, length, width, stone_size=(0.18, 0.3), seed=0,
                      platform=0.6, heights=0.0):
         """Random stepping-stone field between two platforms (for extensions)."""

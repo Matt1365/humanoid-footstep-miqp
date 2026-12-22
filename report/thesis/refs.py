@@ -39,6 +39,8 @@ REFS = {
     "osqp": "Stellato, B., Banjac, G., Goulart, P., Bemporad, A., & Boyd, S. (2020). OSQP: an operator splitting "
             "solver for quadratic programs. Mathematical Programming Computation, 12(4), 637–672. "
             "https://doi.org/10.1007/s12532-020-00179-2",
+    "clarabel": "Goulart, P. J., & Chen, Y. (2024). Clarabel: an interior-point solver for conic programs with "
+                "quadratic objectives. arXiv:2405.12762. https://doi.org/10.48550/arXiv.2405.12762",
     "mujoco": "Todorov, E., Erez, T., & Tassa, Y. (2012). MuJoCo: a physics engine for model-based control. 2012 "
               "IEEE/RSJ International Conference on Intelligent Robots and Systems, 5026–5033. "
               "https://doi.org/10.1109/IROS.2012.6386109",

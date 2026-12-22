@@ -87,3 +87,19 @@ def test_walking_motion_ends_at_goal(plan_a):
     assert np.allclose(m.foot_L[-1, :2], p.left[-1], atol=2e-3)
     assert np.allclose(m.foot_R[-1, :2], p.right[-1], atol=2e-3)
     assert np.linalg.norm(m.com[-1] - (p.left[-1] + p.right[-1]) / 2) < 0.02
+
+
+def test_sole_constraint_keeps_whole_sole_on_stones():
+    from fsplan.humanoid import G1_SOLE
+    ter = Terrain.g1_course([1, 1, 1, 1])
+    p = plan_footsteps(ter, 12, 0.64, 0.2, min_width=0.12, max_width=0.36, sole=G1_SOLE, solver="clarabel")
+    for x in np.vstack([p.left, p.right]):
+        assert ter.support_fraction(x, G1_SOLE) > 0.999
+
+
+def test_support_fraction():
+    ter = Terrain.g1_course([1, 1, 1, 1])
+    sole = (0.06, 0.13, 0.035)
+    assert np.isclose(ter.support_fraction([0.0, 0.0], sole), 1.0)
+    # foot point on the front edge of the platform: only the 6 cm behind it are supported
+    assert np.isclose(ter.support_fraction([0.3, 0.2], sole), 0.06 / 0.19)
